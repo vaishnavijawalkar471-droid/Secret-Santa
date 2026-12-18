@@ -1,2 +1,45 @@
-import{db}from'../../shared/db.js';import{bodyOf,userIdOf,handlerWrapper}from'../../shared/http.js';
-export const handler=handlerWrapper(async event=>{const userId=userIdOf(event),body=bodyOf(event),eventId=event.pathParameters?.eventId||body.eventId;if(typeof eventId!=='string'||!eventId.trim())throw new Error('eventId is required.');const participant=await db.get({PK:`EVENT#${eventId}`,SK:`PARTICIPANT#${userId}`});if(!participant.Item)throw new Error('Forbidden: you are not a participant in this event.');const draw=await db.get({PK:`EVENT#${eventId}`,SK:'DRAW#META'});if(!draw.Item)throw new Error('Assignment is not available yet.');const assignment=await db.get({PK:`EVENT#${eventId}`,SK:`ASSIGNMENT#${userId}`});if(!assignment.Item)throw new Error('Assignment not found.');const recipient=await db.get({PK:`EVENT#${eventId}`,SK:`PARTICIPANT#${assignment.Item.recipientId}`});if(!recipient.Item)throw new Error('Assigned recipient is not a participant in this event.');return{recipient:{userId:recipient.Item.userId,displayName:recipient.Item.displayName||'Your recipient'},generatedAt:assignment.Item.createdAt};});
+import { db } from '../../shared/db.js';
+import { bodyOf, userIdOf, handlerWrapper } from '../../shared/http.js';
+
+export const handler = handlerWrapper(async event => {
+  const userId = userIdOf(event);
+  const body = bodyOf(event);
+  const eventId = event.pathParameters?.eventId || body.eventId;
+  if (typeof eventId !== 'string' || !eventId.trim()) throw new Error('eventId is required.');
+
+  const [participant, draw, eventMeta] = await Promise.all([
+    db.get({ PK: `EVENT#${eventId}`, SK: `PARTICIPANT#${userId}` }, { ConsistentRead: true }),
+    db.get({ PK: `EVENT#${eventId}`, SK: 'DRAW#META' }, { ConsistentRead: true }),
+    db.get({ PK: `EVENT#${eventId}`, SK: 'META' }, { ConsistentRead: true })
+  ]);
+  if (!participant.Item) throw new Error('Forbidden: you are not a participant in this event.');
+  if (!draw.Item) throw new Error('Assignment is not available yet.');
+
+  const assignment = await db.get({ PK: `EVENT#${eventId}`, SK: `ASSIGNMENT#${userId}` }, { ConsistentRead: true });
+  if (!assignment.Item) throw new Error('Assignment not found.');
+
+  const recipientId = assignment.Item.recipientId;
+  const [recipient, wishlist] = await Promise.all([
+    db.get({ PK: `EVENT#${eventId}`, SK: `PARTICIPANT#${recipientId}` }, { ConsistentRead: true }),
+    db.get({ PK: `EVENT#${eventId}`, SK: `WISHLIST#${recipientId}` }, { ConsistentRead: true })
+  ]);
+  if (!recipient.Item) throw new Error('Assigned recipient is not a participant in this event.');
+
+  // Privacy guarantee: only the caller's own drawn recipient and that recipient's private wishlist are returned.
+  return {
+    recipient: {
+      userId: recipient.Item.userId,
+      displayName: recipient.Item.displayName || 'Your recipient',
+      ...(recipient.Item.city ? { city: recipient.Item.city } : {})
+    },
+    wishlist: {
+      items: wishlist.Item?.items || [],
+      interests: wishlist.Item?.interests || '',
+      dislikes: wishlist.Item?.dislikes || ''
+    },
+    budget: eventMeta.Item?.budget,
+    currency: eventMeta.Item?.currency || 'INR',
+    drawVersion: draw.Item.version || 1,
+    generatedAt: assignment.Item.updatedAt || assignment.Item.createdAt
+  };
+});

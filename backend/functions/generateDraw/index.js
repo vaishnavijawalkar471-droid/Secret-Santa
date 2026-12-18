@@ -2,6 +2,8 @@ import { db } from '../../shared/db.js';
 import { generateMatching } from '../../shared/matchingEngine.js';
 import { bodyOf, userIdOf, handlerWrapper } from '../../shared/http.js';
 
+const MAX_TRANSACTION_PARTICIPANTS = 48;
+
 export const handler = handlerWrapper(async event => {
   const userId = userIdOf(event);
   const body = bodyOf(event);
@@ -26,6 +28,10 @@ export const handler = handlerWrapper(async event => {
     db.get({ PK: `EVENT#${eventId}`, SK: 'RESTRICTIONS' }, { ConsistentRead: true })
   ]);
   const participantIds = people.Items.map(person => person.userId);
+  if (participantIds.length > MAX_TRANSACTION_PARTICIPANTS) {
+    throw new Error(`Atomic DynamoDB draws currently support up to ${MAX_TRANSACTION_PARTICIPANTS} participants.`);
+  }
+
   const historyResults = await Promise.all(participantIds.map(giverId =>
     db.query(
       'PK = :pk AND begins_with(SK, :prefix)',
@@ -102,10 +108,12 @@ export const handler = handlerWrapper(async event => {
   });
 
   await db.transact(writes);
+  // Privacy guarantee: never return assignment pairs or repeatedPairs to the organizer.
   return {
     status: 'DRAWN',
     participantCount: participantIds.length,
+    drawVersion: 1,
     usedHistoricalFallback: result.usedHistoricalFallback,
-    repeatedPairs: result.repeatedPairs
+    repeatedPairCount: result.repeatedPairs.length
   };
 });

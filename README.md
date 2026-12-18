@@ -1,6 +1,8 @@
 # Secret Santa, Sorted
 
-A hackathon MVP scaffold using React + Vite and AWS serverless services.
+A hackathon MVP scaffold using React + Vite and AWS serverless services (**Amplify, Cognito, Lambda, DynamoDB**).
+
+*Designed by **MergeConflict***
 
 ## Core backend guarantees
 - One giver gets exactly one recipient; no self-assignment.

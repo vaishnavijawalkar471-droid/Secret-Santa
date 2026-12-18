@@ -97,6 +97,9 @@ requireStatus(await call(saveRestrictions, 'organizer', {
 const drawResult = await call(generateDraw, 'organizer', {}, { eventId });
 requireStatus(drawResult, 200, 'generateDraw');
 assert.equal(drawResult.body.participantCount, participantIds.length);
+assert.equal(drawResult.body.drawVersion, 1);
+assert.equal(drawResult.body.repeatedPairs, undefined, 'generateDraw must not expose repeatedPairs');
+assert.equal(drawResult.body.assignments, undefined, 'generateDraw must not expose assignments');
 
 const assignmentResult = await db.query(
   'PK = :pk AND begins_with(SK, :prefix)',
@@ -138,6 +141,12 @@ assert.equal(statusRecord.Item.status, 'SHOPPING');
 const dropoutId = 'carol';
 const dropoutResult = await call(handleDropout, 'organizer', { eventId, dropoutId }, { eventId });
 requireStatus(dropoutResult, 200, 'handleDropout');
+assert.equal(dropoutResult.body.repaired, true);
+assert.equal(typeof dropoutResult.body.changedCount, 'number');
+assert.equal(dropoutResult.body.remainingCount, participantIds.length - 1);
+assert.equal(dropoutResult.body.drawVersion, 2);
+assert.equal(dropoutResult.body.changed, undefined, 'handleDropout must never leak assignment pairs');
+assert.equal(dropoutResult.body.assignments, undefined, 'handleDropout must never expose assignments');
 const postDropoutAssignments = await db.query(
   'PK = :pk AND begins_with(SK, :prefix)',
   { ':pk': `EVENT#${eventId}`, ':prefix': 'ASSIGNMENT#' }

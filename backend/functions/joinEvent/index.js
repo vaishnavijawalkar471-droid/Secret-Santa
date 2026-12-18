@@ -1,9 +1,10 @@
 import { db } from '../../shared/db.js';
-import { bodyOf, userIdOf, handlerWrapper } from '../../shared/http.js';
+import { bodyOf, cityFromBody, displayNameFromEvent, userIdOf, handlerWrapper } from '../../shared/http.js';
 
 export const handler = handlerWrapper(async event => {
   const userId = userIdOf(event);
-  const { eventId } = bodyOf(event);
+  const body = bodyOf(event);
+  const { eventId } = body;
   if (typeof eventId !== 'string' || !eventId.trim()) throw new Error('eventId is required.');
 
   const key = { PK: `EVENT#${eventId}`, SK: 'META' };
@@ -12,6 +13,9 @@ export const handler = handlerWrapper(async event => {
   if (eventRecord.Item.status !== 'OPEN') throw new Error('This event is not accepting participants.');
 
   const now = new Date().toISOString();
+  const displayName = displayNameFromEvent(event, body);
+  const city = cityFromBody(body);
+
   await db.transact([
     {
       Update: {
@@ -31,6 +35,8 @@ export const handler = handlerWrapper(async event => {
           SK: `PARTICIPANT#${userId}`,
           eventId,
           userId,
+          ...(displayName ? { displayName } : {}),
+          ...(city ? { city } : {}),
           role: 'PARTICIPANT',
           joinedAt: now
         },
