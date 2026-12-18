@@ -1,0 +1,10 @@
+import{db}from'../../shared/db.js';import{bodyOf,userIdOf,handlerWrapper}from'../../shared/http.js';
+const allowed=['NOT_STARTED','SHOPPING','PACKED','SHIPPED','DELIVERED'];
+export const handler=handlerWrapper(async event=>{const userId=userIdOf(event),b=bodyOf(event);
+    const eventId=event.pathParameters?.eventId||b.eventId;
+    if(typeof eventId!=='string'||!eventId.trim())throw new Error('eventId is required.');
+    if(event.pathParameters?.eventId&&b.eventId&&event.pathParameters.eventId!==b.eventId)throw new Error('Path eventId must match body eventId.');
+    if(!allowed.includes(b.status))throw new Error(`status must be one of: ${allowed.join(', ')}`);
+    const member=await db.get({PK:`EVENT#${eventId}`,SK:`PARTICIPANT#${userId}`});if(!member.Item)throw new Error('Forbidden: participant only.');
+    await db.put({PK:`EVENT#${eventId}`,SK:`GIFTSTATUS#${userId}`,userId,status:b.status,updatedAt:new Date().toISOString()});
+    return{saved:true,status:b.status};});
