@@ -57,7 +57,7 @@ export function Reveal({ eventName, eventId = '' }) {
   const interestTags = wishlist.interests
     ? wishlist.interests.split(',').map(s => s.trim()).filter(Boolean)
     : [];
-  const budgetSymbol = active.currency === 'USD' ? '$' : active.currency === 'GBP' ? '£' : '₹';
+  const budgetSymbol = active?.currency === 'USD' ? '$' : active?.currency === 'GBP' ? '£' : '₹';
 
   return (
     <>
@@ -172,7 +172,7 @@ export function Reveal({ eventName, eventId = '' }) {
       <MatchingTransparency
         compact
         status="CONSTRAINTS"
-        drawVersion={active.drawVersion || 1}
+        drawVersion={active?.drawVersion || 1}
         totalParticipants={8}
         exclusionsCount={2}
       />
