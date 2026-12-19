@@ -1,5 +1,7 @@
 # Backend testing and verification report
 
+> **Historical snapshot:** This report records a local test run before the current AWS deployment and later code changes. Its statements that AWS deployment was unverified, that the runtime was `nodejs20.x`, and that five tests passed describe that snapshot only. The current SAM template uses Node.js 24; use the commands in the repository README and current deployment notes for present status.
+
 **Run date:** 2026-12-18  
 **Environment:** AWS SAM CLI 1.175.0, Node.js 24.18.0 on host, DynamoDB Local 3.3.2  
 **Scope:** Backend and SAM configuration only. No AWS deployment, production resource, real user data, or AWS credentials were used.

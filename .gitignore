@@ -1,7 +1,14 @@
 node_modules/
 dist/
 .env
-.env.local
+.env.*
+!.env.example
+!.env.sample
 .aws-sam/
+.aws/
+.amplify/
+coverage/
+.vite/
 .DS_Store
 *.log
+npm-debug.log*

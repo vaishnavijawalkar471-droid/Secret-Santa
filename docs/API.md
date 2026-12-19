@@ -35,5 +35,5 @@ The draw and dropout handlers update `PK=USER#<giverSub>, SK=HISTORY#<eventId>` 
 ## Stack
 - **Amplify**: Hosting & Auth client (`amplify.yml`, `frontend/src/config/amplify.js`)
 - **Cognito**: User Pool + JWT Authorizer (`infrastructure/template.yaml`)
-- **Lambda**: 9 serverless Node.js 24 handlers (`backend/functions/*`)
+- **Lambda**: 11 serverless Node.js 24 handlers (`backend/functions/*`)
 - **DynamoDB**: Single-table design with PAY_PER_REQUEST, Point-in-Time Recovery, and transactional draw/dropout repair

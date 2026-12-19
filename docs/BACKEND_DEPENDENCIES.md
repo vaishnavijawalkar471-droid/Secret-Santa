@@ -1,35 +1,42 @@
-# Backend Dependencies & AWS Integration Checklist
+# Backend and AWS integration status
 
-This document lists what is already wired in the existing serverless backend (`backend/` + `infrastructure/template.yaml`) and the exact items requiring teammate AWS setup before live production use.
+The SAM stack is deployed in `ap-south-1`. The public frontend, Cognito-protected API, Lambda handlers, and DynamoDB-backed operations have been verified in the live environment. This document distinguishes implemented API behavior from remaining frontend and product gaps.
 
-## Already Implemented & Supported (No New Endpoints Needed)
-- **Cognito Auth (`infrastructure/template.yaml`, `frontend/src/config/amplify.js`)**: User Pool + Web Client + API Gateway JWT authorizer. Frontend attaches `Authorization: Bearer <token>` automatically when `VITE_COGNITO_USER_POOL_ID`, `VITE_COGNITO_USER_POOL_CLIENT_ID`, and `VITE_API_BASE_URL` are set.
-- **Smart Secret Draw (`POST /events/{eventId}/draw`)**: Server-side MRV backtracking with off-limits exclusions + historical pair avoidance, transactional DynamoDB write, zero-leak response (`repeatedPairCount`, `drawVersion`).
-- **Santa's SOS Recovery Preview & Atomic Commit (`POST /events/{eventId}/dropout`)**:
-  - Pass `"dryRun": true` to preview recovery without mutating DynamoDB (returns `feasible`, `preservedCount`, `changedCount`, `remainingCount`, `totalPrevious`, `drawVersion`, `alreadyRevealedNotice` — zero `from`/`to` mappings).
-  - Pass `"expectedDrawVersion": <number>` when confirming to reject concurrent recovery races (`409 Conflict`).
-- **Smart Wishlist (`POST /events/{eventId}/wishlist`)**: Persists `items[]` (with optional `tier`: `must-have` | `would-love` | `please-avoid`), `interests`, `dislikes`, `surpriseMe`, `preferredCategories[]`, and `budgetPreference` privately under `WISHLIST#<userSub>`.
-- **Surprise Reveal (`GET /events/{eventId}/assignment`)**: Returns **only** the caller's drawn recipient (`displayName`, optional `city`), authorised wishlist preferences, budget, currency, drawVersion, and privacy-safe `fairness` verification summary.
-- **Gift Compass (`POST /events/{eventId}/gift-suggestions`)**: Accepts recipient `interests`, `hobbies`, `favourites`, `dislikes`, `existingPossessions`, `categories`, and `budget`. Returns 3 ranked recommendations with `source: "rule-based"` honestly labeled (zero fake AI claims).
-- **Gift Progress Tracker (`POST /events/{eventId}/gift-status`)**: Maps the 5 private UI stages to existing allowed statuses (`NOT_STARTED`, `SHOPPING`, `PACKED`, `SHIPPED`, `DELIVERED`).
+## Implemented API workflows
 
-## Items Requiring Teammate Backend / AWS Environment Work
-1. **Live Event Listing & Metadata Endpoints (recommended)**:
-   - `GET /events` — list authenticated caller's joined/organised events for `Dashboard`.
-   - `GET /events/{eventId}` — fetch live event name, budget, date, status, participant list (`displayName`, `city`, readiness — **never** assignments), and `DRAW#META` version/fairness summary.
-   - `GET /events/{eventId}/restrictions` — hydrate existing saved exclusions on `/restrictions`.
-2. **Anonymous Santa Messages Endpoints (Priority 3)**:
-   - `GET /events/{eventId}/messages?channel=as-santa|from-santa`
-   - `POST /events/{eventId}/messages` — body `{ "channel": "as-santa" | "from-santa", "text": "..." }`
-   - DynamoDB model suggestion: `PK=EVENT#<eventId>`, `SK=MSG#<threadId>#<isoTimestamp>`, deriving the sender strictly from Cognito `sub` and matching against `ASSIGNMENT#<sub` server-side so sender identity is never returned in API responses.
-3. **Notification Centre & Amazon SES Email Alerts (Priority 3)**:
-   - `GET /events/{eventId}/notifications` + `POST /events/{eventId}/notifications/read` backed by DynamoDB (`PK=USER#<sub>, SK=NOTIF#<isoTimestamp>`).
-   - Enable **Amazon SES** verified sender identity & Lambda `ses:SendEmail` IAM permission to email only **affected** participants after Santa's SOS recovery, draw completion, invites, and anonymous messages.
-4. **Amazon Bedrock Upgrade for Gift Compass (Optional)**:
-   - Enable model access in your AWS region (e.g., Claude / Nova) and add `BEDROCK_MODEL_ID` env var + `bedrock:InvokeModel` IAM permission to `GiftSuggestionsFunction`.
-   - Only switch API response `source` from `"rule-based"` to `"bedrock"` when Bedrock actually generated the response.
-5. **AWS Deployment Outputs**:
-   - Run `sam validate`, `sam build`, and `sam deploy` locally (with `AllowedOrigin` restricted to your Amplify domain).
-   - Configure the Amplify Hosting environment variables from `frontend/.env.example`: `VITE_API_BASE_URL`, `VITE_COGNITO_USER_POOL_ID`, `VITE_COGNITO_USER_POOL_CLIENT_ID`, `VITE_AWS_REGION`.
-6. **Hosted Cognito Auth UI Integration**:
-   - Wire `@aws-amplify/ui-react` `<Authenticator>` (or custom email/password modal calling `signIn` / `signUp` from `aws-amplify/auth`) once the live User Pool ID and Client ID are provisioned.
+All API routes are defined in `infrastructure/template.yaml`; see [API.md](API.md) for request/response contracts.
+
+- **Authentication:** Cognito User Pool, public web client, and API Gateway user-pool authorizer. The frontend API client attaches the signed-in user's ID token.
+- **Exchange lifecycle:** `POST /events`, `POST /events/join`, wishlist and exclusion writes.
+- **Draw:** `POST /events/{eventId}/draw` performs server-side matching with exclusions and historical directed-pair avoidance when a valid solution exists. The response contains counts/version metadata, not assignment pairs.
+- **Private assignment:** `GET /events/{eventId}/assignment` returns only the caller's recipient and permitted wishlist.
+- **Dropout recovery:** `POST /events/{eventId}/dropout` supports preview (`dryRun: true`) and version-checked repair without returning the full mapping.
+- **Gift tools:** `POST /events/{eventId}/gift-suggestions` returns rule-based suggestions; `POST /events/{eventId}/gift-status` updates the caller's progress.
+- **Messages:** `GET` and `POST /events/{eventId}/messages` enforce participant and assignment checks and store anonymous messages in DynamoDB.
+- **Notifications:** `GET /events/{eventId}/notifications` reads the authenticated caller's notifications. Email delivery is not implemented.
+
+## AWS resources and configuration
+
+- **Amplify Hosting:** serves the React/Vite frontend from the existing repository's `main` branch.
+- **API Gateway:** exposes the `prod` stage and uses Cognito authorization.
+- **Lambda:** 11 Node.js 24 handlers, with DynamoDB table permissions scoped through SAM policies.
+- **DynamoDB:** single-table design, on-demand billing, and point-in-time recovery in the SAM template.
+- **Amplify environment:** configure `VITE_API_BASE_URL`, `VITE_COGNITO_USER_POOL_ID`, `VITE_COGNITO_USER_POOL_CLIENT_ID`, and `VITE_AWS_REGION`.
+- **Lambda environment:** SAM injects `TABLE_NAME` and `ALLOWED_ORIGIN`.
+
+The SAM template defaults `AllowedOrigin` to `*`; set it to the frontend origin when deploying. CORS is not an authorization control.
+
+## Remaining work / limitations
+
+1. Add authenticated event-list, event-detail, and restriction-read endpoints so the dashboard and existing forms can load live state.
+2. Persist and restore the active event context in the frontend. It currently lives only in memory.
+3. Replace sample dashboard/organizer metrics and default wishlist/exclusion entries with data from the API.
+4. Provide a participant picker for exclusions; the current UI needs Cognito participant IDs for persistence.
+5. Add notification creation/read-state lifecycle as needed. The current endpoint can retrieve notification records, while some UI notices are session-local.
+6. Configure Amazon SES only if email notifications are desired. SES is not currently configured.
+7. Gift Compass uses a small sample catalogue with rule-based ranking; it does not use Bedrock or verified live product inventory/prices.
+8. For larger exchanges, address DynamoDB transaction-size limits and paginate historical-pair queries.
+
+## Deploying changes
+
+Validate/build/deploy the SAM stack, set `AllowedOrigin`, and configure Amplify environment values from the stack outputs. Deployment requires authorized AWS credentials; never commit credentials, local AWS profiles, or populated environment files.
