@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { useEffect, useState } from 'react';
 import {
   Bell,
   CheckCheck,
@@ -12,6 +13,7 @@ import {
   Heart
 } from 'lucide-react';
 import { PageIntro, Panel } from '../components/Panel.jsx';
+import { api } from '../services/api.js';
 
 const ICON_MAP = {
   invite: Mail,
@@ -24,8 +26,23 @@ const ICON_MAP = {
   reminder: CalendarClock
 };
 
-export function Notifications({ items = [], onMarkAllRead }) {
-  const unread = items.filter(n => !n.read).length;
+export function Notifications({ eventId = '', items = [], onMarkAllRead }) {
+  const [liveItems, setLiveItems] = useState([]);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!eventId) return;
+    let cancelled = false;
+    api(`/events/${eventId}/notifications`)
+      .then(data => !cancelled && setLiveItems(data.notifications || []))
+      .catch(err => !cancelled && setError(err.message));
+    return () => { cancelled = true; };
+  }, [eventId]);
+
+  const merged = [...items, ...liveItems.filter(live =>
+    !items.some(local => local.id === live.id)
+  )];
+  const unread = merged.filter(n => !n.read).length;
 
   return (
     <>
@@ -37,7 +54,7 @@ export function Notifications({ items = [], onMarkAllRead }) {
 
       <div className="notifications-layout">
         <Panel
-          title={`All updates (${items.length})`}
+          title={`All updates (${merged.length})`}
           subtitle={unread > 0 ? `${unread} unread update${unread === 1 ? '' : 's'}` : 'You are all caught up'}
         >
           <div className="notif-toolbar">
@@ -51,7 +68,8 @@ export function Notifications({ items = [], onMarkAllRead }) {
             </button>
           </div>
 
-          {items.length === 0 ? (
+          {error && <div className="error-banner">{error}</div>}
+          {merged.length === 0 ? (
             <div className="empty-state">
               <Bell size={28} />
               <b>No notifications yet</b>
@@ -59,7 +77,7 @@ export function Notifications({ items = [], onMarkAllRead }) {
             </div>
           ) : (
             <div className="notif-list">
-              {items.map(n => {
+              {merged.map(n => {
                 const Icon = ICON_MAP[n.type] || Bell;
                 return (
                   <div key={n.id} className={`notif-item ${n.read ? '' : 'is-unread'}`}>

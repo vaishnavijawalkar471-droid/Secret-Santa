@@ -18,6 +18,9 @@ All routes sit behind **API Gateway** with a **Cognito User Pool JWT authorizer*
 | POST | `/events/{eventId}/dropout` | Organizer removes late dropout and repairs draw without revealing pairs | `{ "eventId":"...", "dropoutId":"cognito-sub" }` |
 | POST | `/events/{eventId}/gift-suggestions` | Gift ideas for caller's recipient within budget | `{ "eventId":"...", "budget":1800, "category":"Books" }` |
 | POST | `/events/{eventId}/gift-status` | Caller updates own status | `{ "eventId":"...", "status":"SHOPPING" }` |
+| GET | `/events/{eventId}/messages` | Caller reads only their visible anonymous thread | No body |
+| POST | `/events/{eventId}/messages` | Send an anonymous question or reply | `{ "eventId":"...", "direction":"to-recipient", "text":"Do you prefer practical gifts?" }` |
+| GET | `/events/{eventId}/notifications` | Caller reads in-app notifications | No body |
 
 ## Response examples
 - Create: `{ "eventId":"uuid", "status":"OPEN" }`

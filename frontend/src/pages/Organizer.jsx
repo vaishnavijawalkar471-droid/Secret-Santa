@@ -19,13 +19,6 @@ import { PageIntro, Panel } from '../components/Panel.jsx';
 import { MatchingTransparency } from '../components/MatchingTransparency.jsx';
 import { api } from '../services/api.js';
 
-const DEMO_MEMBERS = [
-  { id: 'am', initials: 'AM', name: 'Alex Morgan', city: 'Mumbai', status: 'Ready' },
-  { id: 'ps', initials: 'PS', name: 'Priya Shah', city: 'Bengaluru', status: 'Ready' },
-  { id: 'jr', initials: 'JR', name: 'Jamie Roy', city: 'London', status: 'Wishlist needed', warn: true },
-  { id: 'sk', initials: 'SK', name: 'Sam Kapoor', city: 'Delhi', status: 'Ready' }
-];
-
 export function Organizer({ eventName, eventId = '', onNotify }) {
   const [drawResult, setDrawResult] = useState('');
   const [drawVersion, setDrawVersion] = useState(1);
@@ -47,7 +40,7 @@ export function Organizer({ eventName, eventId = '', onNotify }) {
     setLoading(true);
     setDrawResult('');
     try {
-      if (import.meta.env.VITE_API_BASE_URL && eventId) {
+      if (eventId) {
         const res = await api(`/events/${eventId}/draw`, {
           method: 'POST',
           body: JSON.stringify({ eventId })
@@ -59,11 +52,7 @@ export function Organizer({ eventName, eventId = '', onNotify }) {
           `Draw v${res.drawVersion || 1} generated for ${res.participantCount} friends. Assignments remain hidden — each participant reveals only their own match.`
         );
       } else {
-        setDrawVersion(1);
-        setDrawStatus('VALID');
-        setDrawResult(
-          'Draw generated (demo). Participants can now reveal only their own assignment — organiser never sees who drew whom.'
-        );
+        throw new Error('Create and join an exchange before generating a draw.');
       }
       onNotify?.({
         type: 'draw',
@@ -86,7 +75,7 @@ export function Organizer({ eventName, eventId = '', onNotify }) {
     setSosPreview(null);
     setSosConfirmed(null);
     try {
-      if (import.meta.env.VITE_API_BASE_URL && eventId) {
+      if (eventId) {
         const res = await api(`/events/${eventId}/dropout`, {
           method: 'POST',
           body: JSON.stringify({
@@ -98,22 +87,7 @@ export function Organizer({ eventName, eventId = '', onNotify }) {
         });
         setSosPreview({ ...res, targetLabel: dropoutId.trim() });
       } else {
-        // Privacy-safe local preview when live API is not configured
-        const preserved = Math.max(0, remainingCount - 2);
-        setSosPreview({
-          preview: true,
-          feasible: true,
-          drawVersion,
-          totalPrevious: remainingCount,
-          preservedCount: preserved,
-          changedCount: Math.min(2, remainingCount - 1),
-          remainingCount: Math.max(2, remainingCount - 1),
-          usedHistoricalFallback: false,
-          repeatedPairCount: 0,
-          targetLabel: dropoutId.trim(),
-          isDemo: true,
-          alreadyRevealedNotice: 'An assignment already revealed cannot be unseen.'
-        });
+        throw new Error('Create and generate a draw before previewing recovery.');
       }
     } catch (err) {
       setSosError(err.message);
@@ -127,7 +101,7 @@ export function Organizer({ eventName, eventId = '', onNotify }) {
     setConfirmLoading(true);
     setSosError('');
     try {
-      if (import.meta.env.VITE_API_BASE_URL && eventId) {
+      if (eventId) {
         const res = await api(`/events/${eventId}/dropout`, {
           method: 'POST',
           body: JSON.stringify({
@@ -142,20 +116,7 @@ export function Organizer({ eventName, eventId = '', onNotify }) {
         setDrawStatus('RECOVERED');
         setSosConfirmed(res);
       } else {
-        const nextVersion = drawVersion + 1;
-        setDrawVersion(nextVersion);
-        setLastPreserved(sosPreview.preservedCount);
-        setRemainingCount(sosPreview.remainingCount);
-        setDrawStatus('RECOVERED');
-        setSosConfirmed({
-          repaired: true,
-          drawVersion: nextVersion,
-          preservedCount: sosPreview.preservedCount,
-          changedCount: sosPreview.changedCount,
-          remainingCount: sosPreview.remainingCount,
-          totalPrevious: sosPreview.totalPrevious,
-          isDemo: true
-        });
+        throw new Error('Create and generate a draw before confirming recovery.');
       }
       setSosPreview(null);
       setDropoutId('');
@@ -270,7 +231,6 @@ export function Organizer({ eventName, eventId = '', onNotify }) {
                     <span className="sos-kicker">
                       {sosPreview.feasible ? <ShieldCheck size={14} /> : <AlertTriangle size={14} />}
                       Santa's SOS Recovery Preview
-                      {sosPreview.isDemo ? ' · Demo preview' : ''}
                     </span>
                     <h3>
                       {sosPreview.feasible
@@ -354,7 +314,6 @@ export function Organizer({ eventName, eventId = '', onNotify }) {
                   <b>Recovery complete — Draw v{sosConfirmed.drawVersion} committed atomically</b>
                   <small>
                     {sosConfirmed.preservedCount} assignment(s) preserved · {sosConfirmed.changedCount} participant(s) silently rematched · {sosConfirmed.remainingCount} active. Zero mappings exposed.
-                    {sosConfirmed.isDemo ? ' (Demo mode — connect AWS backend for atomic DynamoDB commit & notifications.)' : ''}
                   </small>
                 </div>
               </div>
@@ -387,16 +346,7 @@ export function Organizer({ eventName, eventId = '', onNotify }) {
             )}
           </Panel>
           <Panel title="Participants" subtitle="Readiness & cities">
-            {DEMO_MEMBERS.map(m => (
-              <div className="person-row" key={m.id}>
-                <span className="avatar">{m.initials}</span>
-                <div>
-                  <b>{m.name}</b>
-                  <small className="person-city">{m.city}</small>
-                </div>
-                <span className={`status ${m.warn ? 'warn' : ''}`}>{m.status}</span>
-              </div>
-            ))}
+            <p className="muted">Participant readiness is managed by the live DynamoDB participant records.</p>
           </Panel>
         </aside>
       </div>

@@ -17,24 +17,6 @@ import { PageIntro, Panel } from '../components/Panel.jsx';
 import { MatchingTransparency } from '../components/MatchingTransparency.jsx';
 import { api } from '../services/api.js';
 
-const DEMO_DATA = {
-  recipient: { displayName: 'Priya Shah', city: 'Bengaluru' },
-  wishlist: {
-    items: [
-      { title: 'Insulated travel mug', price: 799, tier: 'must-have', category: 'Lifestyle' },
-      { title: 'Paperback mystery novel', price: 499, tier: 'would-love', category: 'Books' },
-      { title: 'Warm desk reading lamp', price: 1499, tier: 'would-love', category: 'Home' },
-      { title: 'Strong floral perfumes', tier: 'please-avoid', category: 'Beauty' }
-    ],
-    interests: 'Books, travel, cozy evenings',
-    dislikes: 'Strong perfumes',
-    surpriseMe: true
-  },
-  budget: 1800,
-  currency: 'INR',
-  drawVersion: 1
-};
-
 export function Reveal({ eventName, eventId = '' }) {
   const [show, setShow] = useState(false);
   const [animating, setAnimating] = useState(false);
@@ -44,14 +26,16 @@ export function Reveal({ eventName, eventId = '' }) {
   async function reveal() {
     setError('');
     if (!show) {
-      if (import.meta.env.VITE_API_BASE_URL && eventId) {
-        try {
-          const data = await api(`/events/${eventId}/assignment`);
-          setAssignment(data);
-        } catch (err) {
-          setError(err.message);
-          return;
-        }
+      if (!eventId) {
+        setError('Join or create an exchange before revealing an assignment.');
+        return;
+      }
+      try {
+        const data = await api(`/events/${eventId}/assignment`);
+        setAssignment(data);
+      } catch (err) {
+        setError(err.message);
+        return;
       }
       setAnimating(true);
       setTimeout(() => {
@@ -63,9 +47,9 @@ export function Reveal({ eventName, eventId = '' }) {
     }
   }
 
-  const active = assignment || DEMO_DATA;
-  const recipient = active.recipient || DEMO_DATA.recipient;
-  const wishlist = active.wishlist || DEMO_DATA.wishlist;
+  const active = assignment;
+  const recipient = active?.recipient;
+  const wishlist = active?.wishlist || {};
   const items = wishlist.items || [];
   const mustHaves = items.filter(i => i.tier === 'must-have');
   const wouldLoves = items.filter(i => !i.tier || i.tier === 'would-love');

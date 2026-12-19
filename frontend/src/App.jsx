@@ -24,45 +24,6 @@ const links = [
   ['/organizer', 'Organizer', false]
 ];
 
-const INITIAL_NOTIFICATIONS = [
-  {
-    id: 'n1',
-    type: 'draw',
-    title: 'Draw ready to reveal',
-    body: 'Your Secret Santa match is sealed and ready. Open Reveal to unwrap your mission.',
-    time: 'Today · 1:20 PM',
-    read: false,
-    to: '/reveal'
-  },
-  {
-    id: 'n2',
-    type: 'message',
-    title: 'New anonymous message from your Santa',
-    body: '"Quick question — do you prefer sweet or savoury snacks?"',
-    time: 'Yesterday · 7:10 PM',
-    read: false,
-    to: '/messages'
-  },
-  {
-    id: 'n3',
-    type: 'wishlist',
-    title: 'Wishlist preferences updated',
-    body: 'Remember to add Please-avoid items so your Santa skips things you already own.',
-    time: '2 days ago',
-    read: true,
-    to: '/wishlist'
-  },
-  {
-    id: 'n4',
-    type: 'reminder',
-    title: 'Exchange deadline: 24 Dec 2026',
-    body: 'Keep shipping time in mind for friends in different cities.',
-    time: '3 days ago',
-    read: true,
-    to: '/tracking'
-  }
-];
-
 function getInitialTheme() {
   try {
     const saved = localStorage.getItem('sss-theme');
@@ -77,7 +38,7 @@ export default function App() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [theme, setTheme] = useState(getInitialTheme);
-  const [notifications, setNotifications] = useState(INITIAL_NOTIFICATIONS);
+  const [notifications, setNotifications] = useState([]);
   const { pathname } = useLocation();
   const isHome = pathname === '/';
   const unreadCount = notifications.filter(n => !n.read).length;
@@ -240,11 +201,11 @@ export default function App() {
           <Route path="/tracking" element={<GiftTracking eventId={eventId} />} />
           <Route
             path="/messages"
-            element={<Messages eventName={eventName} onNotify={addNotification} />}
+            element={<Messages eventName={eventName} eventId={eventId} onNotify={addNotification} />}
           />
           <Route
             path="/notifications"
-            element={<Notifications items={notifications} onMarkAllRead={markAllRead} />}
+            element={<Notifications eventId={eventId} items={notifications} onMarkAllRead={markAllRead} />}
           />
         </Routes>
       </main>

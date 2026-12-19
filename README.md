@@ -18,7 +18,10 @@ cd frontend
 npm install
 npm run dev
 ```
-The frontend currently uses mock data. Set `VITE_API_BASE_URL` when the API is deployed.
+Copy `frontend/.env.example` to `frontend/.env.local` and set `VITE_API_BASE_URL`,
+`VITE_COGNITO_USER_POOL_ID`, and `VITE_COGNITO_USER_POOL_CLIENT_ID` after deployment.
+The React app displays the Cognito sign-in/sign-up UI only when Cognito values are configured.
+It does not substitute demo event creation or demo assignments for a live API.
 
 ## Backend
 ```bash

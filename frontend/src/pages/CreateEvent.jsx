@@ -30,12 +30,7 @@ export function CreateEvent({onCreate}){
     setLoading(true);
     try{
       let result;
-      try{
-        result=await api('/events',{method:'POST',body:JSON.stringify({name:name.trim(),budget:Number(budget),currency,exchangeDate:date})});
-      }catch(apiError){
-        if(!import.meta.env.VITE_API_BASE_URL) result={eventId:`demo-${Date.now()}`};
-        else throw apiError;
-      }
+      result=await api('/events',{method:'POST',body:JSON.stringify({name:name.trim(),budget:Number(budget),currency,exchangeDate:date})});
       const id=result.eventId;
       setCreated({name,id});
       onCreate(name,id);

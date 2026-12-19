@@ -86,7 +86,7 @@ Resources:
         - AttributeName: SK
           KeyType: RANGE
 
-  # ---------- Lambda Functions (9 handlers) ----------
+  # ---------- Lambda Functions ----------
   CreateEventFunction:
     Type: AWS::Serverless::Function
     Properties:
@@ -187,6 +187,29 @@ Resources:
         Api:
           Type: Api
           Properties: { RestApiId: !Ref SecretSantaApi, Path: '/events/{eventId}/gift-status', Method: post }
+  MessagesFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../backend/
+      Handler: functions/messages/index.handler
+      Policies: [{ DynamoDBCrudPolicy: { TableName: !Ref SecretSantaTable } }]
+      Events:
+        GetMessages:
+          Type: Api
+          Properties: { RestApiId: !Ref SecretSantaApi, Path: '/events/{eventId}/messages', Method: get }
+        SendMessage:
+          Type: Api
+          Properties: { RestApiId: !Ref SecretSantaApi, Path: '/events/{eventId}/messages', Method: post }
+  NotificationsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../backend/
+      Handler: functions/notifications/index.handler
+      Policies: [{ DynamoDBReadPolicy: { TableName: !Ref SecretSantaTable } }]
+      Events:
+        GetNotifications:
+          Type: Api
+          Properties: { RestApiId: !Ref SecretSantaApi, Path: '/events/{eventId}/notifications', Method: get }
 
 Outputs:
   ApiUrl:

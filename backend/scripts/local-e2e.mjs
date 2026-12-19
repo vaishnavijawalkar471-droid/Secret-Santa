@@ -34,7 +34,8 @@ try {
 
 const [{ db }, { handler: createEvent }, { handler: joinEvent }, { handler: saveWishlist },
   { handler: saveRestrictions }, { handler: generateDraw }, { handler: getAssignment },
-  { handler: handleDropout }, { handler: updateGiftStatus }, { handler: getGiftSuggestions }] = await Promise.all([
+  { handler: handleDropout }, { handler: updateGiftStatus }, { handler: getGiftSuggestions },
+  { handler: messages }, { handler: notifications }] = await Promise.all([
   import('../shared/db.js'),
   import('../functions/createEvent/index.js'),
   import('../functions/joinEvent/index.js'),
@@ -44,7 +45,9 @@ const [{ db }, { handler: createEvent }, { handler: joinEvent }, { handler: save
   import('../functions/getAssignment/index.js'),
   import('../functions/handleDropout/index.js'),
   import('../functions/updateGiftStatus/index.js'),
-  import('../functions/getGiftSuggestions/index.js')
+  import('../functions/getGiftSuggestions/index.js'),
+  import('../functions/messages/index.js'),
+  import('../functions/notifications/index.js')
 ]);
 
 const apiEvent = (sub, body = {}, pathParameters = {}) => ({
@@ -121,6 +124,19 @@ assert.equal((await db.get({ PK: `EVENT#${eventId}`, SK: 'DRAW#META' })).Item.st
 const ownAssignment = await call(getAssignment, 'alice', {}, { eventId });
 requireStatus(ownAssignment, 200, 'getAssignment');
 assert.equal(ownAssignment.body.recipient.userId, assignments.alice);
+const aliceRecipient = assignments.alice;
+requireStatus(await call(messages, 'alice', {
+  eventId,
+  direction: 'to-recipient',
+  text: 'Do you prefer practical or sentimental gifts?'
+}, { eventId }), 200, 'send anonymous message');
+const aliceMessages = await call(messages, 'alice', {}, { eventId });
+requireStatus(aliceMessages, 200, 'read anonymous messages');
+assert.equal(aliceMessages.body.messages.length, 1);
+assert.equal(aliceMessages.body.messages[0].text, 'Do you prefer practical or sentimental gifts?');
+const recipientNotifications = await call(notifications, aliceRecipient, {}, { eventId });
+requireStatus(recipientNotifications, 200, 'read anonymous message notification');
+assert.ok(recipientNotifications.body.notifications.length >= 1);
 const spoofedAssignment = await call(getAssignment, 'alice', {
   eventId,
   userId: 'bob'

@@ -11,7 +11,7 @@ import {
 import { PageIntro, Panel } from '../components/Panel.jsx';
 import { api } from '../services/api.js';
 
-const DEMO_CATALOG = [
+const RULE_BASED_PREVIEW_CATALOG = [
   {
     id: 'g1',
     title: 'Insulated travel mug',
@@ -88,36 +88,6 @@ const DEMO_CATALOG = [
 
 const CATEGORIES = ['Lifestyle', 'Books', 'Home', 'Food & Drink', 'Stationery', 'Electronics'];
 
-function localRank({ budget, interests, hobbies, favourites, dislikes, existingPossessions, categories }) {
-  const cap = Number(budget) || 1800;
-  const tokenize = s => String(s || '').toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 2);
-  const positives = tokenize(`${interests} ${hobbies} ${favourites} ${categories.join(' ')}`);
-  const avoids = new Set(tokenize(`${dislikes} ${existingPossessions}`));
-  const wantedCats = new Set(categories.map(c => c.toLowerCase()));
-
-  return DEMO_CATALOG
-    .filter(item => {
-      if (item.price > cap) return false;
-      const words = tokenize(`${item.title} ${item.category} ${item.tags.join(' ')}`);
-      return !words.some(w => avoids.has(w));
-    })
-    .map(item => {
-      const matched = item.tags.filter(t => positives.includes(t));
-      const boost = wantedCats.has(item.category.toLowerCase()) ? 2 : 0;
-      const matchScore = matched.length + boost;
-      return {
-        ...item,
-        matchScore,
-        reason: matched.length
-          ? `Fits their interest in ${matched.slice(0, 3).join(', ')} while avoiding listed dislikes.`
-          : `Stays comfortably under ₹${cap.toLocaleString()} and matches preferred categories.`,
-        source: 'rule-based'
-      };
-    })
-    .sort((a, b) => b.matchScore - a.matchScore || a.price - b.price)
-    .slice(0, 3);
-}
-
 export function GiftCompass({ eventName, eventId = '' }) {
   const [form, setForm] = useState({
     budget: '1800',
@@ -128,7 +98,7 @@ export function GiftCompass({ eventName, eventId = '' }) {
     existingPossessions: 'Wireless earbuds',
     categories: ['Books', 'Lifestyle', 'Home']
   });
-  const [suggestions, setSuggestions] = useState(() => localRank(form));
+  const [suggestions, setSuggestions] = useState([]);
   const [sourceMode, setSourceMode] = useState('rule-based');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -147,7 +117,10 @@ export function GiftCompass({ eventName, eventId = '' }) {
     setLoading(true);
     setError('');
     try {
-      if (import.meta.env.VITE_API_BASE_URL && eventId) {
+      if (!eventId) {
+        throw new Error('Join or create an exchange before requesting gift ideas.');
+      }
+      if (import.meta.env.VITE_API_BASE_URL) {
         const data = await api(`/events/${eventId}/gift-suggestions`, {
           method: 'POST',
           body: JSON.stringify({
@@ -164,8 +137,7 @@ export function GiftCompass({ eventName, eventId = '' }) {
         setSuggestions((data.suggestions || []).slice(0, 3));
         setSourceMode(data.source || 'rule-based');
       } else {
-        setSuggestions(localRank(form));
-        setSourceMode('rule-based');
+        throw new Error('VITE_API_BASE_URL is not configured.');
       }
     } catch (err) {
       setError(err.message);

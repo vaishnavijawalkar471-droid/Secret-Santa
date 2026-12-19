@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { MessageCircle, Send, ShieldCheck, Sparkles } from 'lucide-react';
 import { PageIntro, Panel } from '../components/Panel.jsx';
+import { api } from '../services/api.js';
 
 const EXAMPLE_QUESTIONS = [
   'Do you prefer practical or sentimental gifts?',
@@ -8,62 +9,72 @@ const EXAMPLE_QUESTIONS = [
   'Do you prefer sweet or savoury snacks?'
 ];
 
-export function Messages({ eventName, onNotify }) {
+export function Messages({ eventName, eventId = '', onNotify }) {
   const [channel, setChannel] = useState('to-recipient');
   const [draft, setDraft] = useState('');
-  const [threads, setThreads] = useState({
-    'to-recipient': [
-      {
-        id: 'm1',
-        from: 'me',
-        label: 'You (Anonymous Santa)',
-        text: 'Hi! Do you prefer practical or sentimental gifts?',
-        time: 'Today · 2:15 PM'
-      },
-      {
-        id: 'm2',
-        from: 'them',
-        label: 'Your recipient',
-        text: 'Ooh, definitely cozy & practical things I can use every day!',
-        time: 'Today · 2:42 PM'
-      }
-    ],
-    'from-santa': [
-      {
-        id: 's1',
-        from: 'them',
-        label: 'Your Secret Santa',
-        text: 'Quick question — do you prefer sweet or savoury snacks?',
-        time: 'Yesterday · 7:10 PM'
-      }
-    ]
-  });
+  const [threads, setThreads] = useState({ 'to-recipient': [], 'from-santa': [] });
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!eventId) return;
+    let cancelled = false;
+    setLoading(true);
+    setError('');
+    api(`/events/${eventId}/messages`)
+      .then(data => {
+        if (cancelled) return;
+        const next = { 'to-recipient': [], 'from-santa': [] };
+        for (const message of data.messages || []) {
+          const direction = message.direction === 'from-santa' ? 'from-santa' : 'to-recipient';
+          next[direction].push({
+            id: message.id,
+            from: message.sender,
+            label: message.label,
+            text: message.text,
+            time: new Date(message.createdAt).toLocaleString()
+          });
+        }
+        setThreads(next);
+      })
+      .catch(err => !cancelled && setError(err.message))
+      .finally(() => !cancelled && setLoading(false));
+    return () => { cancelled = true; };
+  }, [eventId]);
 
   const activeMessages = threads[channel] || [];
 
-  function sendMessage(text) {
+  async function sendMessage(text) {
     const clean = text.trim();
-    if (!clean) return;
-    const msg = {
-      id: `local-${Date.now()}`,
-      from: 'me',
-      label: channel === 'to-recipient' ? 'You (Anonymous Santa)' : 'You (Recipient)',
-      text: clean,
-      time: 'Just now'
-    };
-    setThreads(prev => ({
-      ...prev,
-      [channel]: [...(prev[channel] || []), msg]
-    }));
-    setDraft('');
-    onNotify?.({
-      type: 'message',
-      title: 'Anonymous message sent',
-      body:
-        channel === 'to-recipient'
-          ? 'Your anonymous question is queued for your recipient.'
-          : 'Your anonymous reply is queued for your Secret Santa.'
-    });
+    if (!clean || !eventId) return;
+    setLoading(true);
+    setError('');
+    try {
+      await api(`/events/${eventId}/messages`, {
+        method: 'POST',
+        body: JSON.stringify({ eventId, direction: channel, text: clean })
+      });
+      setThreads(prev => ({
+        ...prev,
+        [channel]: [...(prev[channel] || []), {
+          id: `message-${Date.now()}`,
+          from: 'me',
+          label: channel === 'to-recipient' ? 'You (Anonymous Santa)' : 'You (Recipient)',
+          text: clean,
+          time: 'Just now'
+        }]
+      }));
+      setDraft('');
+      onNotify?.({
+        type: 'message',
+        title: 'Anonymous message sent',
+        body: 'Your message was delivered securely to the other participant.'
+      });
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
   }
 
   return (
@@ -101,6 +112,11 @@ export function Messages({ eventName, onNotify }) {
           </div>
 
           <div className="chat-window">
+            {loading && <div className="notice">Loading or sending securely...</div>}
+            {error && <div className="error-banner">{error}</div>}
+            {!loading && !error && activeMessages.length === 0 && (
+              <div className="empty-state"><p>No anonymous messages yet.</p></div>
+            )}
             {activeMessages.map(m => (
               <div key={m.id} className={`chat-bubble ${m.from === 'me' ? 'is-me' : 'is-them'}`}>
                 <span className="chat-sender">{m.label}</span>
@@ -119,6 +135,7 @@ export function Messages({ eventName, onNotify }) {
                   type="button"
                   className="prompt-chip"
                   onClick={() => sendMessage(q)}
+                  disabled={loading || !eventId}
                 >
                   {q}
                 </button>
@@ -143,7 +160,7 @@ export function Messages({ eventName, onNotify }) {
                   : 'Reply anonymously to your Secret Santa...'
               }
             />
-            <button className="btn primary" type="submit" disabled={!draft.trim()}>
+            <button className="btn primary" type="submit" disabled={!draft.trim() || loading || !eventId}>
               <Send size={15} /> Send
             </button>
           </form>
@@ -153,9 +170,9 @@ export function Messages({ eventName, onNotify }) {
           <Panel title="Privacy rules" subtitle="Built for surprises">
             <div className="notice" style={{ marginTop: 0 }}>
               <ShieldCheck size={14} style={{ verticalAlign: '-2px', marginRight: 6 }} />
-              <b>Backend requirement</b>
+              <b>DynamoDB-backed privacy</b>
               <p style={{ margin: '6px 0 0' }}>
-                Cross-device anonymous messaging requires a teammate-deployed endpoint (<code>GET/POST /events/&#123;eventId&#125;/messages</code>) backed by DynamoDB with Cognito auth. Messages sent here demonstrate the UI preview in memory only and are not saved to <code>localStorage</code>.
+                Messages are stored in DynamoDB and delivered only to the matched recipient or giver for this exchange. Cognito authentication and participant/assignment checks protect access.
               </p>
             </div>
           </Panel>
