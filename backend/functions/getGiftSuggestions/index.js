@@ -23,10 +23,26 @@ export const handler = handlerWrapper(async event => {
     SK: `WISHLIST#${assignment.Item.recipientId}`
   });
   const budget = Number(body.budget ?? eventRecord.Item.budget);
+
+  // Honest source tagging: Amazon Bedrock is not yet wired in this starter template,
+  // so return `source: 'rule-based'` transparently rather than claiming AI generation.
   const suggestions = suggestGifts({
     budget,
     wishlist: wishlist.Item?.items || [],
-    category: body.category
-  });
-  return { recipientId: assignment.Item.recipientId, budget, suggestions };
+    category: body.category,
+    categories: body.categories || wishlist.Item?.preferredCategories || [],
+    interests: [wishlist.Item?.interests || '', body.interests || ''].filter(Boolean).join(', '),
+    hobbies: body.hobbies || '',
+    favourites: body.favourites || '',
+    dislikes: [wishlist.Item?.dislikes || '', body.dislikes || ''].filter(Boolean).join(', '),
+    existingPossessions: body.existingPossessions || ''
+  }).slice(0, 3);
+
+  return {
+    recipientId: assignment.Item.recipientId,
+    budget,
+    source: 'rule-based',
+    bedrockConfigured: Boolean(process.env.BEDROCK_MODEL_ID),
+    suggestions
+  };
 });

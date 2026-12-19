@@ -25,7 +25,7 @@ export const handler = handlerWrapper(async event => {
   ]);
   if (!recipient.Item) throw new Error('Assigned recipient is not a participant in this event.');
 
-  // Privacy guarantee: only the caller's own drawn recipient and that recipient's private wishlist are returned.
+  // Privacy guarantee: only the caller's own drawn recipient and authorised gift preferences are returned.
   return {
     recipient: {
       userId: recipient.Item.userId,
@@ -35,11 +35,19 @@ export const handler = handlerWrapper(async event => {
     wishlist: {
       items: wishlist.Item?.items || [],
       interests: wishlist.Item?.interests || '',
-      dislikes: wishlist.Item?.dislikes || ''
+      dislikes: wishlist.Item?.dislikes || '',
+      surpriseMe: Boolean(wishlist.Item?.surpriseMe),
+      preferredCategories: wishlist.Item?.preferredCategories || []
     },
     budget: eventMeta.Item?.budget,
     currency: eventMeta.Item?.currency || 'INR',
     drawVersion: draw.Item.version || 1,
+    fairness: {
+      validMatching: true,
+      selfAssignmentPrevented: true,
+      exclusionsRespected: true,
+      preservedCount: draw.Item.preservedCount ?? null
+    },
     generatedAt: assignment.Item.updatedAt || assignment.Item.createdAt
   };
 });

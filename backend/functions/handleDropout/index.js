@@ -9,6 +9,8 @@ export const handler = handlerWrapper(async event => {
   const body = bodyOf(event);
   const eventId = event.pathParameters?.eventId || body.eventId;
   const dropoutId = body.dropoutId;
+  const isPreview = Boolean(body.dryRun || body.preview);
+
   if (typeof eventId !== 'string' || !eventId.trim() || typeof dropoutId !== 'string' || !dropoutId.trim()) {
     throw new Error('eventId and dropoutId are required.');
   }
@@ -44,16 +46,58 @@ export const handler = handlerWrapper(async event => {
     result.Items.map(item => ({ giverId: item.giverId, recipientId: item.recipientId }))
   );
 
-  const repaired = repairAfterDropout({
-    participantIds: ids,
-    assignments: oldAssignments,
-    dropoutId,
-    exclusions: restrictions.Item?.exclusions || [],
-    history
-  });
+  // Privacy-safe preview: returns feasibility and counts only without mutating DynamoDB.
+  let repaired;
+  try {
+    repaired = repairAfterDropout({
+      participantIds: ids,
+      assignments: oldAssignments,
+      dropoutId,
+      exclusions: restrictions.Item?.exclusions || [],
+      history
+    });
+  } catch (err) {
+    if (isPreview) {
+      return {
+        preview: true,
+        repaired: false,
+        feasible: false,
+        reason: err.message,
+        totalPrevious: Object.keys(oldAssignments).length,
+        remainingCount: Math.max(0, ids.filter(id => id !== dropoutId).length),
+        drawVersion: drawMeta.Item?.version || 1,
+        alreadyRevealedNotice: 'An assignment already revealed cannot be unseen.'
+      };
+    }
+    throw err;
+  }
+
+  const currentVersion = drawMeta.Item?.version || 1;
+  if (body.expectedDrawVersion !== undefined && Number(body.expectedDrawVersion) !== currentVersion) {
+    const err = new Error('Draw version changed due to a concurrent update. Please refresh and preview again.');
+    err.name = 'ConditionalCheckFailedException';
+    throw err;
+  }
+
+  if (isPreview) {
+    return {
+      preview: true,
+      repaired: false,
+      feasible: true,
+      drawVersion: currentVersion,
+      totalPrevious: Object.keys(oldAssignments).length,
+      changedCount: repaired.changed.length,
+      preservedCount: repaired.preservedCount,
+      remainingCount: ids.length - 1,
+      usedHistoricalFallback: repaired.usedHistoricalFallback,
+      repeatedPairCount: repaired.repeatedPairs.length,
+      constraintsSatisfied: true,
+      alreadyRevealedNotice: 'An assignment already revealed cannot be unseen.'
+    };
+  }
 
   const now = new Date().toISOString();
-  const nextDrawVersion = (drawMeta.Item?.version || 1) + 1;
+  const nextDrawVersion = currentVersion + 1;
   const tx = [
     { Delete: { TableName: process.env.TABLE_NAME, Key: { PK: `EVENT#${eventId}`, SK: `PARTICIPANT#${dropoutId}` } } },
     { Delete: { TableName: process.env.TABLE_NAME, Key: { PK: `EVENT#${eventId}`, SK: `ASSIGNMENT#${dropoutId}` } } },
@@ -63,10 +107,17 @@ export const handler = handlerWrapper(async event => {
       Update: {
         TableName: process.env.TABLE_NAME,
         Key: { PK: `EVENT#${eventId}`, SK: 'DRAW#META' },
-        UpdateExpression: 'SET #v = :v, updatedAt = :now, lastRepairAt = :now',
-        ConditionExpression: '#s = :drawn',
+        UpdateExpression: 'SET #v = :v, updatedAt = :now, lastRepairAt = :now, preservedCount = :pc, changedCount = :cc',
+        ConditionExpression: '#s = :drawn AND #v = :expectedVersion',
         ExpressionAttributeNames: { '#v': 'version', '#s': 'status' },
-        ExpressionAttributeValues: { ':v': nextDrawVersion, ':drawn': 'DRAWN', ':now': now }
+        ExpressionAttributeValues: {
+          ':v': nextDrawVersion,
+          ':expectedVersion': currentVersion,
+          ':drawn': 'DRAWN',
+          ':now': now,
+          ':pc': repaired.preservedCount,
+          ':cc': repaired.changed.length
+        }
       }
     },
     {
@@ -87,14 +138,17 @@ export const handler = handlerWrapper(async event => {
   await db.transact(tx);
 
   // Privacy guarantee: NEVER expose who was matched to whom (`from` / `to` pairs) in the response.
-  // Only return non-identifying counts so assignments remain completely secret.
   return {
     repaired: true,
+    feasible: true,
     drawVersion: nextDrawVersion,
+    totalPrevious: Object.keys(oldAssignments).length,
     changedCount: repaired.changed.length,
     preservedCount: repaired.preservedCount,
     remainingCount: ids.length - 1,
     usedHistoricalFallback: repaired.usedHistoricalFallback,
-    repeatedPairCount: repaired.repeatedPairs.length
+    repeatedPairCount: repaired.repeatedPairs.length,
+    constraintsSatisfied: true,
+    alreadyRevealedNotice: 'An assignment already revealed cannot be unseen. Only affected participants should be notified.'
   };
 });
