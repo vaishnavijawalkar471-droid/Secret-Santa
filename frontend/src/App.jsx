@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Route, Routes, useLocation } from 'react-router-dom';
+import { fetchUserAttributes } from 'aws-amplify/auth';
 import { Bell, Gift, Home, Menu, Moon, Snowflake, Sun, X } from 'lucide-react';
 import { Landing } from './pages/Landing.jsx';
 import { Organizer } from './pages/Organizer.jsx';
@@ -16,6 +17,7 @@ import { Messages } from './pages/Messages.jsx';
 import { Notifications } from './pages/Notifications.jsx';
 import { ChristmasCursor } from './components/ChristmasCursor.jsx';
 import { Snowfall } from './components/Snowfall.jsx';
+import { isCognitoConfigured } from './config/amplify.js';
 
 const links = [
   ['/', 'Home', true],
@@ -35,6 +37,7 @@ function getInitialTheme() {
 export default function App() {
   const [eventName, setEventName] = useState('Winter Friends Exchange');
   const [eventId, setEventId] = useState('');
+  const [userName, setUserName] = useState('');
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [theme, setTheme] = useState(getInitialTheme);
@@ -42,6 +45,23 @@ export default function App() {
   const { pathname } = useLocation();
   const isHome = pathname === '/';
   const unreadCount = notifications.filter(n => !n.read).length;
+
+  useEffect(() => {
+    if (!isCognitoConfigured) return undefined;
+    let active = true;
+
+    fetchUserAttributes()
+      .then(attributes => {
+        if (active) setUserName(attributes.name?.trim() || '');
+      })
+      .catch(error => {
+        console.error('Unable to load the signed-in user profile.', error);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -169,7 +189,7 @@ export default function App() {
       <main className={isHome ? 'main-home' : 'main-inner'}>
         <Routes>
           <Route path="/" element={<Landing theme={theme} />} />
-          <Route path="/dashboard" element={<Dashboard eventName={eventName} eventId={eventId} />} />
+          <Route path="/dashboard" element={<Dashboard eventName={eventName} userName={userName} />} />
           <Route
             path="/organizer"
             element={<Organizer eventName={eventName} eventId={eventId} onNotify={addNotification} />}
