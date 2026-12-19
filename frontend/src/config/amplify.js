@@ -28,7 +28,7 @@ export async function getCognitoToken() {
   if (!isCognitoConfigured) return null;
   try {
     const session = await fetchAuthSession();
-    return session.tokens?.accessToken?.toString() || session.tokens?.idToken?.toString() || null;
+    return session.tokens?.idToken?.toString() || session.tokens?.accessToken?.toString() || null;
   } catch {
     return null;
   }
