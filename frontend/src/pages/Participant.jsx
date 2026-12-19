@@ -2,12 +2,12 @@ import { Link } from 'react-router-dom';
 import { Compass, MessageCircle, PackageCheck, Heart, Gift } from 'lucide-react';
 import { PageIntro, Panel } from '../components/Panel.jsx';
 
-export function Participant({ eventName }) {
+export function Participant({ eventName, userName }) {
   return (
     <>
       <PageIntro
         eyebrow="YOUR SECRET SANTA SPACE"
-        title="Hello, Alex."
+        title={userName ? `Hello, ${userName}.` : 'Hello there.'}
         description="Your private exchange hub — reveal your match, ask anonymously, and track your surprise."
       />
       <div className="participant-layout">

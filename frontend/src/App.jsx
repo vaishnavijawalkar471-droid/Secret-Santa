@@ -194,7 +194,10 @@ export default function App() {
             path="/organizer"
             element={<Organizer eventName={eventName} eventId={eventId} onNotify={addNotification} />}
           />
-          <Route path="/participant" element={<Participant eventName={eventName} eventId={eventId} />} />
+          <Route
+            path="/participant"
+            element={<Participant eventName={eventName} eventId={eventId} userName={userName} />}
+          />
           <Route
             path="/create"
             element={
